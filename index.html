@@ -2240,7 +2240,7 @@ window.createStageSound = function() {
   // Ribbon keeps the original silk sound. Other textures sit under the chime.
   const materials={
     ribbon:   ['cloth', .356, .031],
-    confetti: ['streamers', .73, .034]
+    confetti: ['streamers', 1.36, .048]
   };
   function foley(key){
     const [,duration,peak]=materials[key];
@@ -2248,14 +2248,14 @@ window.createStageSound = function() {
     let seed=0x839928;
     const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
     // Friction in a changing frequency band. Each layer is shaped independently.
-    function rub(start,len,lo,hi,loud,shape,sweep=0){
+    function rub(start,len,lo,hi,loud,shape,sweep=0,target=v){
       const n=Math.round(rate*len),at=Math.round(rate*start);
       const low=1-Math.exp(-tau*lo/rate),high=1-Math.exp(-tau*hi/rate);
       let a=0,c=0,d=0;
       for(let j=0;j<n&&at+j<v.length;j++){
         const x=j/n,f=high*(1+sweep*x);
         a+=f*(random()*2-1-a);c+=low*(a-c);d+=f*(a-c-d);
-        v[at+j]+=loud*shape(x)*d;
+        target[at+j]+=loud*shape(x)*d;
       }
     }
     const arc=x=>Math.sin(Math.PI*x)**2;
@@ -2282,8 +2282,7 @@ window.createStageSound = function() {
       rub(.048,.23,1880,5600,.12,arc,-.41);
       flecks(.033,.16,28,980,5200,.04);
     }else{
-      // Streamers catch the same soft G as the leaf bell. All partials start
-      // together without an impact, melody or additional noise.
+      // Lift the existing G chime by 3 dB. Keep the bell and applause on one clock.
       bloom(784,.92,.013,.128);bloom(1174.66,.47,.021,.105);
       bloom(1572,.24,.014,.095);bloom(1580,.12,.011,.079);
       bloom(2124,.078,.023,.066);bloom(3142,.044,.018,.067);
@@ -2294,6 +2293,35 @@ window.createStageSound = function() {
       max=Math.max(max,Math.abs(v[i]));
     }
     for(let i=0;i<v.length;i++)v[i]*=peak/max;
+    if(key==='confetti'){
+      // Stagger palms and fingertips, with a short room reflection. Keep the
+      // first attack clear and taper the audience before the host speaks.
+      const crowd=new Float32Array(v.length);
+      for(let person=0;person<31;person++){
+        let t=.116+random()*.35;
+        const beat=.191+random()*.14, tone=.72+random()*.6, level=.5+random()*.95;
+        while(t<1.14){
+          const hit=level*(.55+random()*.45)*Math.min(1,(1.14-t)/.405);
+          rub(t,.046,440*tone,1560*tone,hit,snap,-.5,crowd);
+          rub(t+.001+random()*.004,.027,1530*tone,6010*tone,hit*.48,snap,-.44,crowd);
+          rub(t+.008+random()*.01,.066,640,3020,hit*.3,snap,0,crowd);
+          const at=Math.round(t*rate), w=tau*(840+random()*240)*tone/rate;
+          for(let j=0;j<620;j++){
+            const pressure=hit*.094*snap(j/620);
+            crowd[at+j]+=pressure*(Math.sin(j*w)+.38*Math.sin(j*w*1.68));
+          }
+          t+=beat*(.85+random()*.3);
+        }
+      }
+      let top=0;
+      for(let i=0;i<crowd.length;i++){
+        if(i>=1091)crowd[i]+=.38*crowd[i-1091];
+        if(i>=1867)crowd[i]-=.27*crowd[i-1867];
+        if(i>=2647)crowd[i]+=.24*crowd[i-2647];
+        top=Math.max(top,Math.abs(crowd[i]));
+      }
+      for(let i=0;i<v.length;i++)v[i]+=crowd[i]*(.042/top)*Math.min(1,(v.length-1-i)/2205);
+    }
     return b;
   }
   function stopVoice(group){
